@@ -1,0 +1,17 @@
+html {
+  background: #fbfaf6;
+}
+
+body {
+  min-width: 320px;
+  min-height: 100vh;
+}
+
+#root {
+  min-height: 100vh;
+}
+
+::selection {
+  background: #53675b;
+  color: #fff;
+}
