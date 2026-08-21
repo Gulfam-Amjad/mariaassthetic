@@ -3,18 +3,10 @@ import type { FormEvent } from 'react'
 import { AnimatePresence, motion, useScroll, useSpring } from 'framer-motion'
 import {
   ArrowLeft, ArrowRight, CalendarDays, Camera, Check, ChevronDown, Clock3,
-  Leaf, Menu, MessageCircle, Phone, Send, ShieldCheck, Sparkles, Star, X,
+  Leaf, Mail, MapPin, Menu, MessageCircle, Phone, Send, ShieldCheck, Sparkles, Star, X,
 } from 'lucide-react'
 import './App.css'
-
-type Service = {
-  title: string
-  category: string
-  description: string
-  duration: string
-  price: string
-  image: string
-}
+import { clinic, fullAddress, highlights, serviceCategories, slotsForDay } from '../shared/clinic.ts'
 
 type ChatMessage = {
   from: 'bot' | 'user'
@@ -22,40 +14,7 @@ type ChatMessage = {
   suggestBooking?: boolean
 }
 
-const services: Service[] = [
-  {
-    title: 'Signature Skin Rituals',
-    category: 'Skin & body',
-    description: 'Personalized facials designed to restore clarity, hydration and your natural glow.',
-    duration: '60–90 min',
-    price: 'From $145',
-    image: '/images/facial.jpg',
-  },
-  {
-    title: 'Cosmetic Tattoo',
-    category: 'Brows & beauty',
-    description: 'Soft, natural-looking enhancements tailored to your features and everyday style.',
-    duration: '2–3 hrs',
-    price: 'From $450',
-    image: '/images/tattoo.jpg',
-  },
-  {
-    title: 'Scalp & Hair',
-    category: 'Restoration',
-    description: 'Advanced scalp solutions supporting fuller-looking hair and renewed confidence.',
-    duration: '45–120 min',
-    price: 'Consultation',
-    image: '/images/hair.jpg',
-  },
-  {
-    title: 'Therapeutic Massage',
-    category: 'Body wellness',
-    description: 'Unhurried, restorative treatments that help the body release tension and reset.',
-    duration: '60–90 min',
-    price: 'From $110',
-    image: '/images/massage.jpg',
-  },
-]
+const services = serviceCategories
 
 const reviews = [
   {
@@ -75,7 +34,7 @@ const reviews = [
   },
 ]
 
-const quickReplies = ['Which facial is right for me?', 'What are your hours?', 'Book an appointment']
+const quickReplies = ['How much is microblading?', 'Where are you located?', 'Book an appointment']
 
 function Reveal({ children, className = '', delay = 0 }: {
   children: React.ReactNode
@@ -110,12 +69,22 @@ function BookingModal({ open, onClose, initialService }: {
     const date = new Date()
     date.setDate(date.getDate() + index + 1)
     return {
-      value: date.toISOString().split('T')[0],
+      value: date.toLocaleDateString('en-CA'),
       weekday: date.toLocaleDateString('en-CA', { weekday: 'short' }),
       day: date.getDate(),
       month: date.toLocaleDateString('en-CA', { month: 'short' }),
+      slots: slotsForDay(date.getDay()),
     }
   })
+
+  const activeDay = days.find((day) => day.value === selectedDate)
+  const times = activeDay?.slots ?? days[0].slots
+  const bookingFee = services.find((service) => service.title === selectedService)?.bookingFee
+
+  const chooseDate = (value: string) => {
+    setSelectedDate(value)
+    setSelectedTime('')
+  }
 
   const nextDisabled =
     (step === 1 && !selectedService) ||
@@ -180,6 +149,7 @@ function BookingModal({ open, onClose, initialService }: {
                         </button>
                       ))}
                     </div>
+                    {bookingFee && <p className="booking-note">{bookingFee}, applied toward your service.</p>}
                   </>
                 )}
                 {step === 2 && (
@@ -190,15 +160,15 @@ function BookingModal({ open, onClose, initialService }: {
                         <button
                           key={day.value}
                           className={selectedDate === day.value ? 'date-option selected' : 'date-option'}
-                          onClick={() => setSelectedDate(day.value)}
+                          onClick={() => chooseDate(day.value)}
                         >
                           <small>{day.weekday}</small><strong>{day.day}</strong><small>{day.month}</small>
                         </button>
                       ))}
                     </div>
-                    <p className="availability"><span /> Available appointments</p>
+                    <p className="availability"><span /> Available appointments · {clinic.hoursSummary}</p>
                     <div className="time-options">
-                      {['10:00 AM', '11:30 AM', '1:00 PM', '2:30 PM', '4:00 PM'].map((time) => (
+                      {times.map((time) => (
                         <button
                           key={time}
                           disabled={!selectedDate}
@@ -218,7 +188,7 @@ function BookingModal({ open, onClose, initialService }: {
                     </div>
                     <div className="form-grid">
                       <label>Full name<input value={name} onChange={(event) => setName(event.target.value)} placeholder="Your name" /></label>
-                      <label>Phone number<input type="tel" placeholder="(403) 000-0000" /></label>
+                      <label>Phone number<input type="tel" placeholder="(587) 000-0000" /></label>
                       <label className="full">Email address<input type="email" placeholder="you@email.com" /></label>
                     </div>
                   </>
@@ -302,11 +272,13 @@ function AIReceptionist({ onBook }: { onBook: () => void }) {
           { from: 'bot', text: data.text!, suggestBooking: data.suggestBooking },
         ])
       })
-      .catch((error: unknown) => {
-        const fallback = error instanceof Error ? error.message : 'Mia is unavailable right now.'
+      .catch(() => {
         setMessages((current) => [
           ...current,
-          { from: 'bot', text: `I’m having a little trouble connecting. ${fallback}` },
+          {
+            from: 'bot',
+            text: `I’m having trouble reaching the studio system right now. Please call ${clinic.phone} and Maria’s team will look after you.`,
+          },
         ])
       })
       .finally(() => setTyping(false))
@@ -358,7 +330,7 @@ function AIReceptionist({ onBook }: { onBook: () => void }) {
                 placeholder="Ask about treatments, pricing..."
                 aria-label="Message Mia"
               />
-              <button aria-label="Send message"><Send size={17} /></button>
+              <button aria-label="Send message" disabled={typing || !input.trim()}><Send size={17} /></button>
             </form>
             <div className="chat-footer"><Sparkles size={12} /> Powered by Groq · Gemini backup</div>
           </motion.aside>
@@ -397,8 +369,8 @@ function App() {
     <div className="site-shell">
       <motion.div className="scroll-progress" style={{ scaleX }} />
       <div className="announcement">
-        <span>Complimentary skin consultations available</span>
-        <button onClick={() => openBooking()}>Reserve yours <ArrowRight size={13} /></button>
+        <span>{clinic.hoursSummary} · {clinic.phone}</span>
+        <button onClick={() => openBooking()}>Book a visit <ArrowRight size={13} /></button>
       </div>
 
       <header className="site-header">
@@ -474,13 +446,11 @@ function App() {
         </section>
 
         <section className="promise-strip" aria-label="Our promises">
-          {[
-            ['01', 'Ethical practice', 'Honesty & true care'],
-            ['02', 'Five-star results', 'Loved by Calgary'],
-            ['03', 'Certified experts', 'Support at every step'],
-            ['04', 'Flexible financing', '0% on select services'],
-          ].map(([number, title, text]) => (
-            <div key={number}><span>{number}</span><p><strong>{title}</strong><small>{text}</small></p></div>
+          {highlights.map((highlight, index) => (
+            <div key={highlight.title}>
+              <span>{String(index + 1).padStart(2, '0')}</span>
+              <p><strong>{highlight.title}</strong><small>{highlight.text}</small></p>
+            </div>
           ))}
         </section>
 
@@ -571,6 +541,12 @@ function App() {
             <h2>Ready to feel like<br /><em>yourself again?</em></h2>
             <p>Let’s create a treatment plan that feels right for you.</p>
             <button className="button dark large" onClick={() => openBooking()}>Book your visit <ArrowRight size={17} /></button>
+            <div className="contact-details">
+              <a href={clinic.mapsUrl} target="_blank" rel="noreferrer"><MapPin size={17} /><span><small>Visit</small>{fullAddress}</span></a>
+              <a href={clinic.phoneHref}><Phone size={17} /><span><small>Call</small>{clinic.phone}</span></a>
+              <a href={`mailto:${clinic.email}`}><Mail size={17} /><span><small>Email</small>{clinic.email}</span></a>
+              <div><Clock3 size={17} /><span><small>Hours</small>{clinic.hoursSummary}</span></div>
+            </div>
           </Reveal>
         </section>
       </main>
@@ -579,11 +555,11 @@ function App() {
         <div className="footer-main">
           <div className="footer-brand">
             <a className="brand light-brand" href="#top"><Leaf size={28} strokeWidth={1.2} /><span>AESTHETICA <small>MARIA</small></span></a>
-            <p>Ethical, results-driven beauty and wellness in Calgary.</p>
-            <div className="socials"><a href="#" aria-label="Instagram"><Camera size={17} /></a><a href="tel:+14030000000" aria-label="Phone"><Phone size={17} /></a></div>
+            <p>{clinic.tagline} in {clinic.city}, Alberta.</p>
+            <div className="socials"><a href="#" aria-label="Instagram"><Camera size={17} /></a><a href={clinic.phoneHref} aria-label="Phone"><Phone size={17} /></a><a href={`mailto:${clinic.email}`} aria-label="Email"><Mail size={17} /></a></div>
           </div>
           <div className="footer-column"><strong>Explore</strong><a href="#services">Treatments</a><a href="#about">Our philosophy</a><a href="#reviews">Client stories</a><button onClick={() => openBooking()}>Book online</button></div>
-          <div className="footer-column"><strong>Visit</strong><span>Calgary, Alberta</span><span>Tuesday–Saturday</span><span>10:00 AM – 6:00 PM</span></div>
+          <div className="footer-column"><strong>Visit</strong><a href={clinic.mapsUrl} target="_blank" rel="noreferrer">{clinic.street}</a><span>{clinic.city}, {clinic.province} {clinic.postalCode}</span><span>Mon–Sat 10:00 AM – 6:00 PM</span><span>Sunday 10:00 AM – 4:00 PM</span><a href={clinic.phoneHref}>{clinic.phone}</a></div>
           <div className="footer-column newsletter"><strong>Stay connected</strong><span>Skin wisdom, studio news and thoughtful offers.</span><label><input type="email" placeholder="Your email address" /><button aria-label="Subscribe"><ArrowRight size={16} /></button></label></div>
         </div>
         <div className="footer-bottom"><span>© {new Date().getFullYear()} Aesthetica Maria</span><span>Privacy · Terms</span><span>Designed with intention</span></div>
